@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src https: data:; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
+    font-family: "Segoe UI", system-ui, sans-serif; color: #fff; user-select: none; }
+
+  /* панель в том же стекле, что и кнопки плеера */
+  .card {
+    position: absolute; inset: 6px; display: flex; align-items: center; gap: 14px; padding: 0 16px 0 12px;
+    border-radius: 24px; cursor: grab; zoom: var(--scale, 1);
+    background: linear-gradient(135deg, rgba(255,255,255,.12), rgba(255,255,255,.03)), rgba(22,22,22,.84);
+    border: 1px solid rgba(255,255,255,.07);
+    box-shadow: inset 0 1px 1px rgba(255,255,255,.2), 0 8px 24px rgba(0,0,0,.45);
+  }
+  /* Windows: фон под окном размывает система (blur.ps1), карточка - полупрозрачное стекло поверх.
+     --tint: затемнение стекла. 0 = совсем прозрачное, .5 = заметно тёмное */
+  /* --cover: оттенок обложки от ya-bg.js (подсветка в цвет обложки), плавно перетекает при смене трека */
+  @property --cover { syntax: '<color>'; inherits: true; initial-value: rgba(255,255,255,0); }
+  :root { --tint: .22; transition: --cover 1.2s ease; }
+  body.blur .card {
+    inset: 0; border-radius: 8px; border: 1px solid rgba(255,255,255,.10);
+    background: linear-gradient(135deg, color-mix(in srgb, var(--cover) 30%, rgba(255,255,255,.10)), rgba(255,255,255,0) 60%), rgba(0,0,0,var(--tint));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.14);
+  }
+  /* размытие выключено кнопкой: прозрачная карточка, чуть темнее, чтобы текст читался */
+  body.blur.clear .card { --tint: .5; }
+  body:not(.blur) .card {
+    background: linear-gradient(135deg, color-mix(in srgb, var(--cover) 30%, rgba(255,255,255,.12)), rgba(255,255,255,.03)), rgba(22,22,22,.84);
+  }
+
+  .cover { position: relative; flex: none; width: 88px; height: 88px; border-radius: 16px; background: #2a2a2a center / cover;
+    -webkit-app-region: no-drag; cursor: pointer; }
+  /* громкость: появляется на обложке при прокрутке колёсиком */
+  .vol { position: absolute; inset: auto 6px 6px; padding: 2px 0; border-radius: 8px; text-align: center;
+    font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; background: rgba(0,0,0,.55);
+    opacity: 0; transition: opacity .25s; pointer-events: none; }
+  .vol.show { opacity: 1; }
+
+  /* компактный режим: обложка и play (двойной щелчок по обложке - туда и обратно) */
+  body.compact .card { gap: 10px; padding: 0 12px 0 8px; }
+  body.compact .cover { width: 48px; height: 48px; border-radius: 10px; }
+  body.compact .t, body.compact .a, body.compact .prog, body.compact .corner,
+  body.compact .row button:not([data-a="play"]) { display: none; }
+  body.compact .row { margin: 0; }
+  body.compact .row button { width: 44px; height: 44px; }
+  body.compact .row svg { width: 22px; height: 22px; }
+  body.compact .vol { inset: auto 3px 3px; font-size: 10px; }
+  .info { flex: 1; min-width: 0; }
+  .t, .a { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .t { font-size: 15px; font-weight: 600; padding-right: 92px; }
+  .a { margin-top: 2px; font-size: 13px; color: rgba(255,255,255,.58); }
+  /* строка текста песни (если текст трека уже открывали в Музыке) */
+  .ly { margin-top: 3px; font-size: 12px; font-style: italic; color: rgba(255,255,255,.88);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .25s; }
+  .ly.fade { opacity: 0; }
+  .ly[hidden] { display: none; }
+  body.ly-on .prog { margin-top: 5px; }
+  body.ly-on .row { margin-top: 6px; }
+  body.compact .ly { display: none; }
+
+  /* прогресс трека */
+  .prog { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 11px;
+    color: rgba(255,255,255,.55); font-variant-numeric: tabular-nums; -webkit-app-region: no-drag; }
+  .bar { position: relative; flex: 1; height: 14px; cursor: pointer; }
+  .bar::before, .bar .fill { content: ''; position: absolute; left: 0; top: 5px; height: 4px; border-radius: 2px; }
+  .bar::before { right: 0; background: rgba(255,255,255,.16); }
+  .bar .fill { width: 0; background: rgba(255,255,255,.85); }
+  .bar:hover::before { background: rgba(255,255,255,.24); }
+  .prog.off { visibility: hidden; }
+
+  .row { display: flex; gap: 8px; margin-top: 8px; -webkit-app-region: no-drag; }
+  .row button {
+    width: 34px; height: 34px; padding: 0; border-radius: 50%; display: grid; place-items: center; color: #fff;
+    border: 1px solid rgba(255,255,255,.07); cursor: pointer;
+    background: linear-gradient(135deg, rgba(255,255,255,.14), rgba(255,255,255,.04));
+    box-shadow: inset 0 1px 1px rgba(255,255,255,.2), 0 4px 12px rgba(0,0,0,.3);
+  }
+  .row button:hover { background: linear-gradient(135deg, rgba(255,255,255,.22), rgba(255,255,255,.08)); }
+  .row button:active { transform: scale(.94); }
+  .row button:focus-visible { outline: 2px solid rgba(255,255,255,.6); outline-offset: 2px; }
+  .row svg { width: 18px; height: 18px; fill: currentColor; }
+  .row .heart { fill: none; stroke: currentColor; stroke-width: 2; transition: fill .15s; }
+  .row .liked .heart { fill: currentColor; }
+
+  /* кнопки в углу: размытие, меньше, больше, закрыть */
+  .corner { position: absolute; top: 8px; right: 10px; display: flex; gap: 4px; }
+  .corner button { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: none; display: grid; place-items: center;
+    color: rgba(255,255,255,.55); font-size: 16px; line-height: 20px; cursor: pointer; }
+  .corner button:hover { color: #fff; background: rgba(255,255,255,.14); }
+  .corner button:focus-visible { outline: 2px solid rgba(255,255,255,.6); }
+  .corner button:disabled { opacity: .35; pointer-events: none; }
+  .corner svg { width: 13px; height: 13px; fill: currentColor; }
+  #blur[aria-pressed="false"] svg { fill: none; stroke: currentColor; stroke-width: 2; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="cover" id="cover" title="Двойной щелчок - компактный режим, колёсико - громкость"><div class="vol" id="vol" aria-live="polite"></div></div>
+  <div class="info">
+    <div class="t" id="t">Ничего не играет</div>
+    <div class="a" id="a">Запустите трек в Яндекс Музыке</div>
+    <div class="ly" id="ly" hidden></div>
+    <div class="prog off" id="prog">
+      <span id="cur">0:00</span>
+      <div class="bar" id="bar" role="slider" aria-label="Перемотка" tabindex="0"><div class="fill" id="fill"></div></div>
+      <span id="dur">0:00</span>
+    </div>
+    <div class="row">
+      <button data-a="like" id="like" aria-label="Нравится" aria-pressed="false"><svg viewBox="0 0 24 24"><path class="heart" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></button>
+      <button data-a="prev" aria-label="Предыдущий трек"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zM20 6v12L9.5 12z"/></svg></button>
+      <button data-a="play" aria-label="Пауза или воспроизведение"><svg viewBox="0 0 24 24" id="pp"><path d="M8 5v14l11-7z"/></svg></button>
+      <button data-a="next" aria-label="Следующий трек"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM4 6l10.5 6L4 18z"/></svg></button>
+    </div>
+  </div>
+  <div class="corner">
+    <button id="blur" aria-label="Размытие под виджетом" title="Размытие под виджетом" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M12 2.5S5 10 5 15a7 7 0 0 0 14 0c0-5-7-12.5-7-12.5z"/></svg></button>
+    <button id="minus" aria-label="Уменьшить виджет" title="Уменьшить">−</button>
+    <button id="plus" aria-label="Увеличить виджет" title="Увеличить">+</button>
+    <button id="x" aria-label="Закрыть виджет" title="Спрятать в трей">×</button>
+  </div>
+</div>
+
+<script>
+  const q = new URLSearchParams(location.search);
+  if (q.get('acrylic') === '1') document.body.classList.add('blur');
+  else document.getElementById('blur').remove();
+  const applyMode = m => {
+    document.body.classList.toggle('compact', !!m.compact);
+    document.body.classList.toggle('clear', !m.blur);
+    document.documentElement.style.setProperty('--scale', m.scale);
+    document.getElementById('blur')?.setAttribute('aria-pressed', String(!!m.blur));
+    document.getElementById('minus').disabled = m.scale <= 0.7;
+    document.getElementById('plus').disabled = m.scale >= 2;
+  };
+  applyMode(JSON.parse(q.get('mode')));
+  window.api.onMode(applyMode);
+
+  const PLAY = '<path d="M8 5v14l11-7z"/>';
+  const PAUSE = '<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>';
+  const el = id => document.getElementById(id);
+  const fmt = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  let art = '', playing = null, liked = null, dur = 0, tint = null, volume = null, volUntil = 0, lyric = null, lyTimer = 0;
+
+  window.api.onState(s => {
+    el('t').textContent = s.title || 'Ничего не играет';
+    el('a').textContent = s.artist || (s.title ? '' : 'Запустите трек в Яндекс Музыке');
+    if (s.art !== art) { art = s.art; el('cover').style.backgroundImage = art ? `url(${JSON.stringify(art)})` : 'none'; }
+    if (s.playing !== playing) { playing = s.playing; el('pp').innerHTML = playing ? PAUSE : PLAY; }
+    if (s.liked !== liked) {
+      liked = s.liked;
+      el('like').classList.toggle('liked', liked);
+      el('like').setAttribute('aria-pressed', String(liked));
+    }
+    if (s.tint !== tint) { tint = s.tint; document.documentElement.style.setProperty('--cover', tint || 'rgba(255,255,255,0)'); }
+    // громкость с сервера показываем, только если её не меняют колёсиком прямо сейчас
+    if (s.volume !== null && Date.now() > volUntil) volume = s.volume;
+    // текст песни: строка плавно сменяется
+    const hasLy = s.lyric !== null && s.lyric !== undefined;
+    document.body.classList.toggle('ly-on', hasLy);
+    el('ly').hidden = !hasLy;
+    if (hasLy && s.lyric !== lyric) {
+      lyric = s.lyric;
+      el('ly').classList.add('fade');
+      clearTimeout(lyTimer);
+      lyTimer = setTimeout(() => { el('ly').textContent = lyric || '♪'; el('ly').classList.remove('fade'); }, 200);
+    }
+    if (!hasLy) lyric = null;
+    dur = s.dur || 0;
+    el('prog').classList.toggle('off', !dur);
+    if (dur) {
+      el('cur').textContent = fmt(s.pos);
+      el('dur').textContent = fmt(dur);
+      el('fill').style.width = Math.min(100, s.pos / dur * 100) + '%';
+      el('bar').setAttribute('aria-valuetext', fmt(s.pos) + ' из ' + fmt(dur));
+    }
+  });
+
+  // перемотка кликом по полосе и стрелками с клавиатуры (±5 с)
+  el('bar').addEventListener('click', e => {
+    const r = el('bar').getBoundingClientRect();
+    const f = (e.clientX - r.left) / r.width;
+    el('fill').style.width = f * 100 + '%';
+    window.api.seek(f);
+  });
+  el('bar').addEventListener('keydown', e => {
+    if (!dur || !/Arrow(Left|Right)/.test(e.key)) return;
+    const cur = parseFloat(el('fill').style.width) / 100 * dur;
+    window.api.seek((cur + (e.key === 'ArrowRight' ? 5 : -5)) / dur);
+  });
+
+  // громкость колёсиком над виджетом: шаг 5%
+  let volTimer = 0;
+  document.addEventListener('wheel', e => {
+    if (volume === null) return;
+    e.preventDefault();
+    const delta = e.deltaY < 0 ? 0.05 : -0.05;
+    volume = Math.max(0, Math.min(1, Math.round((volume + delta) * 100) / 100));
+    volUntil = Date.now() + 1500;
+    window.api.volume(delta);
+    el('vol').textContent = Math.round(volume * 100) + '%';
+    el('vol').classList.add('show');
+    clearTimeout(volTimer);
+    volTimer = setTimeout(() => el('vol').classList.remove('show'), 1200);
+  }, { passive: false });
+
+  el('cover').addEventListener('dblclick', () => window.api.compact());
+
+  // Перетаскивание окна. Системная область перетаскивания (app-region: drag) не пропускает
+  // колёсико мыши, поэтому окно двигаем сами: за любое место, кроме кнопок и полосы прогресса.
+  let drag = null;
+  el('cover').closest('.card').addEventListener('pointerdown', e => {
+    if (e.button !== 0 || e.target.closest('button, .bar')) return;
+    drag = { x: e.screenX, y: e.screenY, moved: false };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  });
+  el('cover').closest('.card').addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = e.screenX - drag.x, dy = e.screenY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 3) return;      // мелкое дрожание при щелчке - не перетаскивание
+    if (!drag.moved) { drag.moved = true; window.api.drag('start'); document.body.style.cursor = 'grabbing'; }
+    window.api.drag('move', dx, dy);
+  });
+  const endDrag = () => { if (drag && drag.moved) window.api.drag('end'); drag = null; document.body.style.cursor = ''; };
+  el('cover').closest('.card').addEventListener('pointerup', endDrag);
+  el('cover').closest('.card').addEventListener('pointercancel', endDrag);
+
+  document.querySelectorAll('[data-a]').forEach(b => b.onclick = () => window.api.act(b.dataset.a));
+  el('x').onclick = () => window.api.close();
+  el('plus').onclick = () => window.api.scale(1);
+  el('minus').onclick = () => window.api.scale(-1);
+  if (el('blur')) el('blur').onclick = () => window.api.blur();
+</script>
+</body>
+</html>
