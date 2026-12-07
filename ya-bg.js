@@ -414,6 +414,19 @@ const CSS = `
   #ymbg-ss .ss-prog { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,.1); }
   #ymbg-ss .ss-prog i { display: block; height: 100%; width: 0; background: rgba(255,255,255,.65); transition: width .3s linear; }
 
+  /* обновления: точка на кнопке меню и плашка в меню */
+  #ymbg-btn[data-update] { position: relative; }
+  #ymbg-btn[data-update]::after {
+    content: ''; position: absolute; top: 5px; right: 7px; width: 7px; height: 7px; border-radius: 50%;
+    background: #5cc8ff; box-shadow: 0 0 0 2px rgba(0,0,0,.45);
+  }
+  #ymbg-panel .ymbg-update {
+    display: grid; gap: 6px; padding: 10px 12px; border-radius: 12px; font-size: 13px;
+    background: rgba(92,200,255,.12); box-shadow: inset 0 0 0 1px rgba(92,200,255,.28);
+  }
+  #ymbg-panel .ymbg-update[hidden] { display: none; }
+  #ymbg-panel .ymbg-update small { color: rgba(255,255,255,.65); font-size: 12px; }
+
   /* статистика в меню */
   #ymbg-panel .ymbg-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; border-radius: 12px; background: rgba(255,255,255,.06); }
   #ymbg-panel .ymbg-tabs button { padding: 6px 4px; border: 0; border-radius: 9px; background: none; color: rgba(255,255,255,.75);
@@ -520,7 +533,7 @@ const CSS = `
   }
 `;
 
-const PAGE_VERSION = 22;   // версия кода страницы (VERSION внутри inject)
+const PAGE_VERSION = 23;   // версия кода страницы (VERSION внутри inject)
 
 // Анализатор звука для пульсации фона.
 // Музыка играет из отдельного <audio> (его нет на странице, crossOrigin="anonymous").
@@ -725,7 +738,7 @@ const audioTap = () => {
 
 // Этот код выполняется внутри страницы приложения
 const inject = (css, markPrimary, markOutline, bgConf) => {
-  const VERSION = 22;   // при изменении меняйте и PAGE_VERSION ниже
+  const VERSION = 23;   // при изменении меняйте и PAGE_VERSION ниже
   // Скрипт перезапустили, а страница уже оформлена этой же версией: обновляем стили и
   // адрес сервера фона на лету, без перезагрузки страницы (иначе прервалась бы музыка).
   if (window.__ymInjected === VERSION) {
@@ -1797,6 +1810,7 @@ const inject = (css, markPrimary, markOutline, bgConf) => {
         cursor: 'pointer', webkitAppRegion: 'no-drag' });
       document.body.appendChild(b);
     }
+    markUpdate();
   };
 
   // --- статистика в меню ---
@@ -1841,6 +1855,26 @@ const inject = (css, markPrimary, markOutline, bgConf) => {
     renderStats();
   };
 
+  // --- обновления: ya-bg.js раз в 6 часов узнаёт у GitHub номер последней версии ---
+  // (объявлена функцией: её вызывает ensureMenuButton)
+  function markUpdate() {
+    const u = bg && bg.update, av = !!(u && u.available && uiOn('updates'));
+    const b = document.getElementById('ymbg-btn');
+    if (b) b.toggleAttribute('data-update', av);
+    const box = document.getElementById('ymbg-update');
+    if (!box || box.dataset.busy) return;
+    box.hidden = !av;
+    if (!av) return;
+    box.querySelector('.u-ver').textContent = u.latest;
+    box.querySelector('.u-msg').textContent = u.canUpdate
+      ? `Сейчас у вас ${u.current}. Обновление займёт пару минут.`
+      : `Сейчас у вас ${u.current}. Скачайте новую версию на странице проекта.`;
+    box.querySelector('[data-act="upd"]').hidden = !u.canUpdate;
+  }
+  const pollUpdate = () => { if (bg) api('/update').then(u => { bg.update = u; markUpdate(); }).catch(() => {}); };
+  setTimeout(pollUpdate, 30000);
+  setInterval(pollUpdate, 30 * 60 * 1000);
+
   const panelOpen = () => { const p = document.getElementById('ymbg-panel'); return !!p && !p.hidden; };
   const pct = x => Math.round(x * 100) + '%';
 
@@ -1854,7 +1888,7 @@ const inject = (css, markPrimary, markOutline, bgConf) => {
     ['ymbg-lylines', 'lylines', 1, 6, 1, x => (x >= 6 ? 'все' : String(Math.round(x)))],
   ];
   const SWITCHES = ['noblur', 'tint', 'pulse', 'viz', 'saver', 'lypunch', 'tilt', 'swap', 'imgfade', 'likefx', 'spot', 'idle',
-    'karaoke', 'sound8d', 'night', 'fadepause', 'lycard', 'stats'];
+    'karaoke', 'sound8d', 'night', 'fadepause', 'lycard', 'stats', 'updates'];
   // вид растворения текста песни: [значение, надпись, подсказка]
   const LYFX = [
     ['smooth', 'Плавно', 'Края текста растворяются'],
@@ -1887,6 +1921,11 @@ const inject = (css, markPrimary, markOutline, bgConf) => {
     p.setAttribute('aria-label', 'Фон Яндекс Музыки');
     p.innerHTML = `
       <div class="ymbg-head"><h2>Фон</h2><button type="button" class="ymbg-close" aria-label="Закрыть">×</button></div>
+      <div class="ymbg-update" id="ymbg-update" role="status" hidden>
+        <b>Доступна версия <span class="u-ver"></span></b>
+        <small class="u-msg"></small>
+        <div class="ymbg-actions"><button type="button" data-act="upd">Обновить</button><button type="button" data-act="news">Что нового</button></div>
+      </div>
       <div class="ymbg-grid" role="group" aria-label="Видео и фото"></div>
       <div class="ymbg-actions">
         <button type="button" data-act="add">Добавить файл…</button>
@@ -1931,8 +1970,23 @@ const inject = (css, markPrimary, markOutline, bgConf) => {
         <button type="button" role="tab" data-per="today" aria-selected="true">Сегодня</button>
         <button type="button" role="tab" data-per="week" aria-selected="false">7 дней</button>
       </div>
-      <div id="ymbg-stats" role="tabpanel"><p class="ymbg-hint">Загрузка…</p></div>`;
+      <div id="ymbg-stats" role="tabpanel"><p class="ymbg-hint">Загрузка…</p></div>
+      <h3>Обновления</h3>
+      ${toggle('updates', 'Проверять обновления', 'Раз в 6 часов узнаёт у GitHub номер последней версии')}`;
     p.querySelector('.ymbg-close').onclick = () => closePanel();
+    const ub = p.querySelector('#ymbg-update');
+    ub.querySelector('[data-act="news"]').onclick = () => api('/open-repo', {}).catch(() => {});
+    ub.querySelector('[data-act="upd"]').onclick = async (e) => {
+      const btn = e.currentTarget, msg = ub.querySelector('.u-msg');
+      ub.dataset.busy = '1'; btn.disabled = true; btn.textContent = 'Обновляю…';
+      msg.textContent = 'Скачиваю новую версию и ставлю зависимости, это может занять пару минут.';
+      try {
+        const r = await api('/update', {});
+        msg.textContent = r.ok ? 'Готово! Закройте Яндекс Музыку и откройте её ярлыком снова.' : 'Не получилось: ' + (r.log || 'неизвестная ошибка');
+        btn.hidden = !!r.ok;
+      } catch (err) { msg.textContent = 'Не получилось: ' + err.message; delete ub.dataset.busy; }
+      btn.disabled = false; btn.textContent = 'Обновить';
+    };
     p.querySelectorAll('.ymbg-tabs button').forEach(b => b.addEventListener('click', () => {
       statsPer = b.dataset.per;
       p.querySelectorAll('.ymbg-tabs button').forEach(x => x.setAttribute('aria-selected', String(x === b)));
@@ -1961,6 +2015,7 @@ const inject = (css, markPrimary, markOutline, bgConf) => {
     for (const key of SWITCHES) {
       p.querySelector('#ymbg-' + key).addEventListener('change', e => {
         bg.settings[key] = e.target.checked;
+        if (key === 'updates') markUpdate();
         applyEffects();
         ensureBg();
         saveSettings();
@@ -2048,6 +2103,7 @@ const inject = (css, markPrimary, markOutline, bgConf) => {
     for (const key of SWITCHES) p.querySelector('#ymbg-' + key).checked = !!s[key];
     syncLyfx(p);
     loadStats();
+    markUpdate(); pollUpdate();
     p.hidden = false;
     document.getElementById('ymbg-btn')?.setAttribute('aria-expanded', 'true');
     document.addEventListener('pointerdown', onOutside, true);
@@ -2218,6 +2274,7 @@ const loadSettings = () => {
     night: typeof s.night === 'boolean' ? s.night : false,      // ночной режим (компрессор)
     sound8d: typeof s.sound8d === 'boolean' ? s.sound8d : false, // 8D-звук
     stats: typeof s.stats === 'boolean' ? s.stats : true,       // статистика прослушиваний
+    updates: typeof s.updates === 'boolean' ? s.updates : true, // проверять обновления на GitHub
     lyfx: LYFX_VALUES.includes(s.lyfx) ? s.lyfx : 'smooth',   // вид растворения текста песни
     lyefx: LYEFX_VALUES.includes(s.lyefx) ? s.lyefx : 'none', // эффект вокруг текста песни
     lylines: Number.isFinite(s.lylines) ? s.lylines : 6,      // строк вокруг текущей (6 = все)
@@ -2228,7 +2285,7 @@ const loadSettings = () => {
   };
 };
 // то, что видит и меняет страница (без служебного crops)
-const PUBLIC = ['bg', 'brightness', 'darken', 'tint', 'pulse', 'viz', 'saver', 'noblur', 'lypunch', 'tilt', 'swap', 'imgfade', 'likefx', 'spot', 'karaoke', 'lycard', 'idle', 'fadepause', 'night', 'sound8d', 'stats', 'lyfx', 'lyefx', 'lylines', 'glass', 'blur', 'panel'];
+const PUBLIC = ['bg', 'brightness', 'darken', 'tint', 'pulse', 'viz', 'saver', 'noblur', 'lypunch', 'tilt', 'swap', 'imgfade', 'likefx', 'spot', 'karaoke', 'lycard', 'idle', 'fadepause', 'night', 'sound8d', 'stats', 'updates', 'lyfx', 'lyefx', 'lylines', 'glass', 'blur', 'panel'];
 const publicSettings = () => Object.fromEntries(PUBLIC.map(k => [k, settings[k]]));
 const COVER_BG = '@cover';   // особый фон: обложка текущего трека
 let settings = loadSettings();
@@ -2314,6 +2371,54 @@ const findLyrics = (id, key) => {
   }
   return lines;
 };
+
+// ---------------------------------------------------------------
+// Обновления: раз в 6 часов (если включено в меню) читаем номер версии из package.json на GitHub.
+// Больше ничего не отправляется. «Обновить» в меню запускает install.ps1 -Update: он есть
+// только в установленной с GitHub копии, в папке разработки обновлять нечего.
+// ---------------------------------------------------------------
+const REPO = 'mine-vine/yandex-music-glass';
+const REPO_URL = 'https://github.com/' + REPO;
+const LOCAL_VERSION = (() => { try { return require('./package.json').version || '0.0.0'; } catch { return '0.0.0'; } })();
+const INSTALLER = path.join(__dirname, 'install.ps1');
+const upd = { latest: '', checked: 0, busy: false, done: false };
+const newer = (a, b) => {
+  const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+};
+const checkUpdate = async () => {
+  if (!settings.updates) return;
+  try {
+    const r = await fetch(`https://raw.githubusercontent.com/${REPO}/main/package.json`, { signal: AbortSignal.timeout(10000) });
+    if (!r.ok) return;
+    const v = (await r.json()).version;
+    if (typeof v === 'string' && /^\d+\.\d+\.\d+$/.test(v)) { upd.latest = v; upd.checked = Date.now(); }
+  } catch {}
+};
+const updateInfo = () => ({
+  current: LOCAL_VERSION, latest: upd.latest, canUpdate: fs.existsSync(INSTALLER), busy: upd.busy,
+  available: !upd.done && !!upd.latest && newer(upd.latest, LOCAL_VERSION),
+});
+const runUpdate = () => new Promise((resolve) => {
+  upd.busy = true;
+  let out = '';
+  const add = d => { out = (out + d).slice(-4000); };
+  const p = require('child_process').spawn('powershell.exe',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', INSTALLER, '-Update'], { cwd: __dirname, windowsHide: true });
+  const timer = setTimeout(() => p.kill(), 10 * 60 * 1000);
+  p.stdout.on('data', add); p.stderr.on('data', add);
+  p.on('error', e => add('\n' + e.message));
+  p.on('close', code => {
+    clearTimeout(timer);
+    upd.busy = false;
+    if (code === 0) upd.done = true;
+    console.log('Обновление:', code === 0 ? 'готово' : 'ошибка', '\n' + out.trim());
+    resolve({ ok: code === 0, log: out.trim().split(/\r?\n/).filter(Boolean).slice(-3).join(' ') });
+  });
+});
+setTimeout(checkUpdate, 20000).unref();
+setInterval(checkUpdate, 6 * 3600 * 1000).unref();
 
 // ffmpeg нужен для превью видео и поиска вшитых чёрных полос. Без него меню тоже работает.
 const findFfmpeg = () => {
@@ -2431,6 +2536,7 @@ const startMediaServer = () => new Promise((resolve) => {
       if (req.method === 'GET' && url.pathname === '/list') {
         return json(res, 200, { items: await listMedia(), settings: publicSettings() });
       }
+      if (req.method === 'GET' && url.pathname === '/update') return json(res, 200, updateInfo());
       if (req.method === 'GET' && url.pathname === '/lyrics') {
         return json(res, 200, { lines: findLyrics(url.searchParams.get('id') || '', url.searchParams.get('key') || '') });
       }
@@ -2464,10 +2570,11 @@ const startMediaServer = () => new Promise((resolve) => {
           num('brightness', 0.2, 1); num('darken', 0, 0.9);
           num('glass', 0, 0.3); num('blur', 0, 40); num('panel', 0, 0.85);
           num('lylines', 1, 6); settings.lylines = Math.round(settings.lylines);
-          for (const k of ['tint', 'pulse', 'viz', 'saver', 'noblur', 'lypunch', 'tilt', 'swap', 'imgfade', 'likefx', 'spot', 'karaoke', 'lycard', 'idle', 'fadepause', 'night', 'sound8d', 'stats']) if (typeof s[k] === 'boolean') settings[k] = s[k];
+          for (const k of ['tint', 'pulse', 'viz', 'saver', 'noblur', 'lypunch', 'tilt', 'swap', 'imgfade', 'likefx', 'spot', 'karaoke', 'lycard', 'idle', 'fadepause', 'night', 'sound8d', 'stats', 'updates']) if (typeof s[k] === 'boolean') settings[k] = s[k];
           if (LYFX_VALUES.includes(s.lyfx)) settings.lyfx = s.lyfx;
           if (LYEFX_VALUES.includes(s.lyefx)) settings.lyefx = s.lyefx;
           saveSettings();
+          if (settings.updates && !upd.checked) checkUpdate();
           return json(res, 200, { ok: true });
         }
         if (url.pathname === '/upload') {
@@ -2500,6 +2607,15 @@ const startMediaServer = () => new Promise((resolve) => {
           let body = '';
           for await (const chunk of req) { body += chunk; if (body.length > 200000) return json(res, 413, {}); }
           addStats((JSON.parse(body || '{}') || {}).items);
+          return json(res, 200, { ok: true });
+        }
+        if (url.pathname === '/update') {
+          if (!fs.existsSync(INSTALLER)) return json(res, 400, { error: 'это не установленная копия' });
+          if (upd.busy) return json(res, 409, { error: 'обновление уже идёт' });
+          return json(res, 200, await runUpdate());
+        }
+        if (url.pathname === '/open-repo') {
+          require('child_process').spawn('explorer.exe', [REPO_URL + '/commits/main'], { detached: true, stdio: 'ignore' }).unref();
           return json(res, 200, { ok: true });
         }
         if (url.pathname === '/open-folder') {
