@@ -1,0 +1,26 @@
+name: Идея
+description: Предложите новую функцию или улучшение
+title: "Идея: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Любые идеи приветствуются: новый эффект, настройка, что-то неудобное в меню или виджете.
+  - type: textarea
+    id: idea
+    attributes:
+      label: Что хотелось бы
+      description: Опишите, как это должно выглядеть или работать. Можно приложить картинку или пример из другой программы.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Зачем это нужно
+      description: Необязательно. Какую проблему решит или чем будет удобнее.
+  - type: input
+    id: version
+    attributes:
+      label: Версия мода
+      placeholder: "1.2.0"

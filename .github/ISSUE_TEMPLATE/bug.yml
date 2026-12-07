@@ -1,0 +1,46 @@
+name: Ошибка
+description: Что-то не работает или сломалось после обновления Яндекс Музыки
+title: "Ошибка: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Спасибо, что сообщаете! Если вы открыли эту форму из меню мода (кнопка «Сообщить об ошибке»),
+        версии и журнал проверки уже заполнены - осталось описать, что случилось.
+  - type: textarea
+    id: what
+    attributes:
+      label: Что случилось
+      description: Что вы делали, что ожидали увидеть и что получилось. Скриншот очень поможет - вставьте его сюда через Ctrl+V.
+      placeholder: Например, после обновления Музыки панель плеера стала серой, а стекла нет.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Версия мода
+      description: Видна в меню мода, если доступно обновление, или в package.json
+      placeholder: "1.2.0"
+  - type: input
+    id: music
+    attributes:
+      label: Версия Яндекс Музыки
+      placeholder: "5.130.1"
+  - type: input
+    id: windows
+    attributes:
+      label: Windows
+      placeholder: "Windows 11"
+  - type: textarea
+    id: health
+    attributes:
+      label: Журнал проверки (health.log)
+      description: Последние строки файла health.log из папки мода - там видно, какие элементы Музыки скрипт не нашёл
+      render: text
+  - type: textarea
+    id: log
+    attributes:
+      label: Журнал оформления (ya-bg.log), если есть ошибки
+      description: Значок виджета в трее → «Журнал оформления». Вставьте строки с ошибками
+      render: text

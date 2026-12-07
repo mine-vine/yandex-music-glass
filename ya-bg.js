@@ -533,7 +533,7 @@ const CSS = `
   }
 `;
 
-const PAGE_VERSION = 23;   // версия кода страницы (VERSION внутри inject)
+const PAGE_VERSION = 24;   // версия кода страницы (VERSION внутри inject)
 
 // Анализатор звука для пульсации фона.
 // Музыка играет из отдельного <audio> (его нет на странице, crossOrigin="anonymous").
@@ -738,7 +738,7 @@ const audioTap = () => {
 
 // Этот код выполняется внутри страницы приложения
 const inject = (css, markPrimary, markOutline, bgConf) => {
-  const VERSION = 23;   // при изменении меняйте и PAGE_VERSION ниже
+  const VERSION = 24;   // при изменении меняйте и PAGE_VERSION ниже
   // Скрипт перезапустили, а страница уже оформлена этой же версией: обновляем стили и
   // адрес сервера фона на лету, без перезагрузки страницы (иначе прервалась бы музыка).
   if (window.__ymInjected === VERSION) {
@@ -1972,8 +1972,15 @@ const inject = (css, markPrimary, markOutline, bgConf) => {
       </div>
       <div id="ymbg-stats" role="tabpanel"><p class="ymbg-hint">Загрузка…</p></div>
       <h3>Обновления</h3>
-      ${toggle('updates', 'Проверять обновления', 'Раз в 6 часов узнаёт у GitHub номер последней версии')}`;
+      ${toggle('updates', 'Проверять обновления', 'Раз в 6 часов узнаёт у GitHub номер последней версии')}
+      <h3>Обратная связь</h3>
+      <div class="ymbg-actions">
+        <button type="button" data-act="bug">Сообщить об ошибке</button>
+        <button type="button" data-act="idea">Предложить идею</button>
+      </div>
+      <p class="ymbg-hint">Откроется форма на GitHub (нужен аккаунт). Версии мода, Музыки и Windows уже будут заполнены.</p>`;
     p.querySelector('.ymbg-close').onclick = () => closePanel();
+    for (const kind of ['bug', 'idea']) p.querySelector(`[data-act="${kind}"]`).onclick = () => api('/report', { kind }).catch(() => {});
     const ub = p.querySelector('#ymbg-update');
     ub.querySelector('[data-act="news"]').onclick = () => api('/open-repo', {}).catch(() => {});
     ub.querySelector('[data-act="upd"]').onclick = async (e) => {
@@ -2381,6 +2388,29 @@ const REPO = 'mine-vine/yandex-music-glass';
 const REPO_URL = 'https://github.com/' + REPO;
 const LOCAL_VERSION = (() => { try { return require('./package.json').version || '0.0.0'; } catch { return '0.0.0'; } })();
 const INSTALLER = path.join(__dirname, 'install.ps1');
+// открыть адрес в браузере по умолчанию (rundll32 надёжнее explorer.exe для длинных ссылок с параметрами)
+const openUrl = (url) => require('child_process').spawn('rundll32.exe', ['url.dll,FileProtocolHandler', url], { detached: true, stdio: 'ignore' }).unref();
+// Обратная связь: форма на GitHub с уже заполненными версиями. Личного там нет:
+// версия мода, Яндекс Музыки, Windows и последняя запись health.log (какие элементы не нашлись).
+const healthTail = () => {
+  try {
+    const t = fs.readFileSync(path.join(__dirname, 'health.log'), 'utf8').trim().split(/\r?\n/);
+    let i = t.length - 1;
+    while (i > 0 && !t[i].startsWith('[')) i--;
+    return t.slice(i).join('\n').slice(0, 1500);
+  } catch { return ''; }
+};
+const windowsName = () => {
+  const r = require('os').release(), [maj, , build] = r.split('.').map(Number);
+  return (maj === 10 && build >= 22000 ? 'Windows 11' : maj === 10 ? 'Windows 10' : 'Windows') + ` (${r})`;
+};
+const reportUrl = (kind) => {
+  const h = healthTail(), m = /Яндекс Музыка ([\d.]+)/.exec(h);
+  const q = kind === 'bug'
+    ? { template: 'bug.yml', version: LOCAL_VERSION, music: m ? m[1] : '', windows: windowsName(), health: h }
+    : { template: 'idea.yml', version: LOCAL_VERSION };
+  return `${REPO_URL}/issues/new?${new URLSearchParams(q)}`;
+};
 const upd = { latest: '', checked: 0, busy: false, done: false };
 const newer = (a, b) => {
   const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
@@ -2614,8 +2644,15 @@ const startMediaServer = () => new Promise((resolve) => {
           if (upd.busy) return json(res, 409, { error: 'обновление уже идёт' });
           return json(res, 200, await runUpdate());
         }
-        if (url.pathname === '/open-repo') {
-          require('child_process').spawn('explorer.exe', [REPO_URL + '/commits/main'], { detached: true, stdio: 'ignore' }).unref();
+        if (url.pathname === '/open-repo') {        // «Что нового» - страница релизов
+          openUrl(REPO_URL + '/releases');
+          return json(res, 200, { ok: true });
+        }
+        if (url.pathname === '/report') {           // «Сообщить об ошибке» / «Предложить идею»
+          let body = '';
+          for await (const chunk of req) { body += chunk; if (body.length > 1000) return json(res, 413, {}); }
+          const kind = (JSON.parse(body || '{}') || {}).kind === 'idea' ? 'idea' : 'bug';
+          openUrl(reportUrl(kind));
           return json(res, 200, { ok: true });
         }
         if (url.pathname === '/open-folder') {
